@@ -1,0 +1,138 @@
+<mvc:View
+  controllerName="com.employeeperformance.app.controller.Main"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns="sap.m"
+  xmlns:core="sap.ui.core"
+  xmlns:l="sap.ui.layout"
+  xmlns:f="sap.ui.layout.form"
+  displayBlock="true">
+
+  <App id="mainApp">
+    <Page
+      id="mainPage"
+      showHeader="true">
+
+      <!-- Custom Header Bar with Employee Filter top-left -->
+      <customHeader>
+        <Bar>
+          <contentLeft>
+            <HBox alignItems="Center" class="sapUiSmallMarginBegin">
+              <Label text="Employee:" class="sapUiSmallMarginEnd" labelFor="employeeSelect" />
+              <Select
+                id="employeeSelect"
+                width="280px"
+                change=".onEmployeeSelected"
+                forceSelection="false">
+                <items>
+                  <core:Item key="" text="-- Select Employee --" />
+                </items>
+              </Select>
+            </HBox>
+          </contentLeft>
+          <contentMiddle>
+            <Title text="Employee Performance Review" level="H4" />
+          </contentMiddle>
+        </Bar>
+      </customHeader>
+
+      <content>
+
+        <!-- Employee Details + Performance Forms (visible after selection) -->
+        <VBox id="employeeDetailsBox" visible="false" class="sapUiMediumMargin">
+
+          <Panel headerText="Employee Details" expandable="false" class="sapUiSmallMarginBottom">
+            <f:SimpleForm
+              editable="false"
+              layout="ResponsiveGridLayout"
+              labelSpanL="3"
+              labelSpanM="4"
+              emptySpanL="3"
+              emptySpanM="2"
+              columnsL="2"
+              columnsM="2">
+              <f:content>
+                <Label text="Employee ID" />
+                <Text id="txtEmployeeID" text="{empModel>/employeeID}" />
+                <Label text="Name" />
+                <Text id="txtName" text="{empModel>/name}" />
+                <Label text="Business Unit" />
+                <Text id="txtBusiness" text="{empModel>/business}" />
+              </f:content>
+            </f:SimpleForm>
+          </Panel>
+
+          <Panel headerText="Performance Forms">
+            <Table
+              id="performanceTable"
+              items="{
+                path: '/PerformanceForms',
+                filters: []
+              }"
+              noDataText="No performance forms found for this employee."
+              growing="true"
+              growingThreshold="10">
+
+              <headerToolbar>
+                <Toolbar>
+                  <Title text="Performance Forms" level="H5" />
+                  <ToolbarSpacer />
+                  <Text id="formCount" text="" class="sapUiSmallMarginEnd" />
+                </Toolbar>
+              </headerToolbar>
+
+              <columns>
+                <Column><Text text="Form ID" /></Column>
+                <Column><Text text="Role" /></Column>
+                <Column hAlign="Center"><Text text="Technical Expertise Rating" /></Column>
+                <Column hAlign="Center"><Text text="Rating Visual" /></Column>
+              </columns>
+
+              <items>
+                <ColumnListItem>
+                  <cells>
+                    <ObjectIdentifier title="{performanceFormID}" />
+                    <Text text="{role}" />
+                    <ObjectNumber
+                      number="{technicalExpertiseRating}"
+                      unit="/ 10"
+                      state="{
+                        path: 'technicalExpertiseRating',
+                        formatter: '.formatRatingState'
+                      }" />
+                    <RatingIndicator
+                      maxValue="10"
+                      value="{technicalExpertiseRating}"
+                      enabled="false" />
+                  </cells>
+                </ColumnListItem>
+              </items>
+
+            </Table>
+          </Panel>
+
+        </VBox>
+
+        <!-- Empty state shown until an employee is selected -->
+        <VBox
+          id="emptyStateBox"
+          visible="true"
+          justifyContent="Center"
+          alignItems="Center"
+          class="sapUiLargeMarginTop">
+          <core:Icon
+            src="sap-icon://person-placeholder"
+            size="4rem"
+            color="Default"
+            class="sapUiSmallMarginBottom" />
+          <Title text="No Employee Selected" level="H3" class="sapUiSmallMarginBottom" />
+          <Text
+            text="Select an employee from the filter in the top-left to view their performance data."
+            wrapping="true"
+            textAlign="Center" />
+        </VBox>
+
+      </content>
+    </Page>
+  </App>
+
+</mvc:View>
