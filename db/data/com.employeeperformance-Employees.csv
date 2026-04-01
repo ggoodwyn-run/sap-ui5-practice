@@ -1,6 +1,6 @@
-employeeID,name,business,jobLevel,targetPromotionYear
-E001,Alice Johnson,Engineering,L25,2027
-E002,Bob Smith,Sales,L20,2028
-E003,Carol Williams,Marketing,L30,2026
-E004,David Brown,Engineering,L15,2027
-E005,Eva Martinez,Engineering,L35,2028
+employeeID,name,business,jobLevel,targetPromotionYear,pmExperience
+E001,Alice Johnson,Engineering,L25,2027,Professional services
+E002,Bob Smith,Sales,L20,2028,Project
+E003,Carol Williams,Marketing,L30,2026,Professional services
+E004,David Brown,Engineering,L15,2027,Project
+E005,Eva Martinez,Engineering,L35,2028,Professional services

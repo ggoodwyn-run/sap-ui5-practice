@@ -2,14 +2,57 @@ sap.ui.define([
   "sap/ui/core/mvc/Controller",
   "sap/ui/model/Filter",
   "sap/ui/model/FilterOperator",
-  "sap/m/MessageToast"
-], function (Controller, Filter, FilterOperator, MessageToast) {
+  "sap/m/MessageToast",
+  "sap/ui/model/json/JSONModel"
+], function (Controller, Filter, FilterOperator, MessageToast, JSONModel) {
   "use strict";
 
   return Controller.extend("com.employeeperformance.app.controller.Main", {
 
+    _ratingTextMap: {
+      1: "Below",
+      2: "Occasionally meets",
+      3: "Meets",
+      4: "Exceeds",
+      5: "Above"
+    },
+
+    _aggregateTextMap: {
+      2: "Below",
+      4: "Occasionally meets",
+      6: "Meets",
+      8: "Exceeds",
+      10: "Above"
+    },
+
     onInit: function () {
       this._loadWbsCodes();
+
+      // Create JSON models for chart data
+      var oChartModel = new JSONModel([]);
+      this.getView().setModel(oChartModel, "chartModel");
+      var oAggregateChartModel = new JSONModel([]);
+      this.getView().setModel(oAggregateChartModel, "aggregateChartModel");
+
+      // Register custom numeric formatter for VizFrame Y-axis
+      var that = this;
+      sap.viz.api.env.Format.numericFormatter({
+        format: function (value, pattern) {
+          if (pattern === "ratingLabel") {
+            var rounded = Math.round(value);
+            return that._ratingTextMap[rounded] || "";
+          }
+          if (pattern === "aggregateLabel") {
+            var roundedEven = Math.round(value / 2) * 2;
+            return that._aggregateTextMap[roundedEven] || "";
+          }
+          // Default number formatting
+          if (typeof value === "number") {
+            return value.toFixed(pattern === "#,##0.0" ? 1 : 0);
+          }
+          return value;
+        }
+      });
 
       // Attach a single persistent dataReceived listener for the form count
       var oView = this.getView();
@@ -121,6 +164,21 @@ sap.ui.define([
       this._loadPendingPercentage(aSelectedKeys);
       this._loadHighRaterPercentage(aSelectedKeys);
       this._loadAverageCheckInFrequency(aSelectedKeys);
+      var sPmExperience = this.byId("pmExperienceFilter").getSelectedKey();
+      this._loadRatingsByLevel(aSelectedKeys, sPmExperience);
+      this._loadAggregateScoreByLevel(aSelectedKeys);
+    },
+
+    /**
+     * Called when the PM Experience SegmentedButton changes.
+     */
+    onPmExperienceChange: function () {
+      var oComboBox = this.byId("wbsCodeFilter");
+      var aSelectedKeys = oComboBox.getSelectedKeys();
+      if (aSelectedKeys && aSelectedKeys.length > 0) {
+        var sPmExperience = this.byId("pmExperienceFilter").getSelectedKey();
+        this._loadRatingsByLevel(aSelectedKeys, sPmExperience);
+      }
     },
 
     /**
@@ -214,6 +272,106 @@ sap.ui.define([
       }).catch(function (oError) {
         MessageToast.show("Failed to load check-in frequency: " + oError.message);
         oView.byId("checkInValue").setText("--");
+      });
+    },
+
+    /**
+     * Calls getRatingsByLevel and updates the chart.
+     */
+    _loadRatingsByLevel: function (aWbsCodes, sPmExperience) {
+      var oView = this.getView();
+      var sWbsCodes = aWbsCodes.join(",");
+      var sPmExp = sPmExperience || "";
+
+      var oModel = oView.getModel();
+      var oContext = oModel.bindContext(
+        "/getRatingsByLevel(wbsCodes='" + encodeURIComponent(sWbsCodes) + "',pmExperience='" + encodeURIComponent(sPmExp) + "')"
+      );
+
+      oContext.requestObject().then(function (oResult) {
+        var aData = [];
+        try {
+          aData = JSON.parse(oResult.value || "[]");
+        } catch (e) {
+          aData = [];
+        }
+        oView.getModel("chartModel").setData(aData);
+
+        // Configure chart colors and properties
+        var oVizFrame = oView.byId("ratingsChart");
+        if (oVizFrame) {
+          oVizFrame.setVizProperties({
+            plotArea: {
+              colorPalette: ["#2B7D2B", "#1B6DC1"],
+              dataLabel: { visible: false }
+            },
+            valueAxis: {
+              title: { text: "Average Rating" },
+              scale: { fixedRange: true, minValue: 0, maxValue: 5 },
+              label: {
+                formatString: "ratingLabel"
+              }
+            },
+            categoryAxis: {
+              title: { text: "Job Level Range" }
+            },
+            title: { visible: false },
+            legend: { visible: true },
+            tooltip: { visible: true }
+          });
+        }
+      }).catch(function (oError) {
+        MessageToast.show("Failed to load ratings chart: " + oError.message);
+        oView.getModel("chartModel").setData([]);
+      });
+    },
+
+    /**
+     * Calls getAggregateScoreByLevel and updates the aggregate chart.
+     */
+    _loadAggregateScoreByLevel: function (aWbsCodes) {
+      var oView = this.getView();
+      var sWbsCodes = aWbsCodes.join(",");
+
+      var oModel = oView.getModel();
+      var oContext = oModel.bindContext(
+        "/getAggregateScoreByLevel(wbsCodes='" + encodeURIComponent(sWbsCodes) + "')"
+      );
+
+      oContext.requestObject().then(function (oResult) {
+        var aData = [];
+        try {
+          aData = JSON.parse(oResult.value || "[]");
+        } catch (e) {
+          aData = [];
+        }
+        oView.getModel("aggregateChartModel").setData(aData);
+
+        var oVizFrame = oView.byId("aggregateChart");
+        if (oVizFrame) {
+          oVizFrame.setVizProperties({
+            plotArea: {
+              colorPalette: ["#E76500"],
+              dataLabel: { visible: false }
+            },
+            valueAxis: {
+              title: { text: "Avg Aggregate Score" },
+              scale: { fixedRange: true, minValue: 0, maxValue: 10 },
+              label: {
+                formatString: "aggregateLabel"
+              }
+            },
+            categoryAxis: {
+              title: { text: "Job Level Range" }
+            },
+            title: { visible: false },
+            legend: { visible: false },
+            tooltip: { visible: true }
+          });
+        }
+      }).catch(function (oError) {
+        MessageToast.show("Failed to load aggregate score chart: " + oError.message);
+        oView.getModel("aggregateChartModel").setData([]);
       });
     },
 

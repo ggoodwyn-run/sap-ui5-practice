@@ -5,6 +5,9 @@
   xmlns:core="sap.ui.core"
   xmlns:l="sap.ui.layout"
   xmlns:f="sap.ui.layout.form"
+  xmlns:viz="sap.viz.ui5.controls"
+  xmlns:vizData="sap.viz.ui5.data"
+  xmlns:vizFeeds="sap.viz.ui5.controls.common.feeds"
   displayBlock="true">
 
   <App id="mainApp">
@@ -77,6 +80,102 @@
                 <Text id="checkInValue" text="--" class="sapUiSmallMarginTop" />
               </TileContent>
             </GenericTile>
+          </HBox>
+
+          <!-- Charts Row -->
+          <HBox class="sapUiSmallMarginBottom" width="100%">
+            <items>
+            <Panel class="sapUiSmallMarginEnd">
+              <layoutData>
+                <FlexItemData growFactor="1" baseSize="0%" />
+              </layoutData>
+              <headerToolbar>
+                <Toolbar>
+                  <Title text="Average Ratings by Job Level Range" level="H5" />
+                  <ToolbarSpacer />
+                  <SegmentedButton
+                    id="pmExperienceFilter"
+                    selectionChange=".onPmExperienceChange"
+                    selectedKey="Professional services">
+                    <items>
+                      <SegmentedButtonItem key="Professional services" text="Professional Services" />
+                      <SegmentedButtonItem key="Project" text="Project" />
+                    </items>
+                  </SegmentedButton>
+                </Toolbar>
+              </headerToolbar>
+              <viz:VizFrame
+                id="ratingsChart"
+                vizType="column"
+                width="100%"
+                height="400px">
+                <viz:dataset>
+                  <vizData:FlattenedDataset
+                    data="{chartModel>/}">
+                    <vizData:dimensions>
+                      <vizData:DimensionDefinition
+                        name="Level Range"
+                        value="{chartModel>levelRange}" />
+                    </vizData:dimensions>
+                    <vizData:measures>
+                      <vizData:MeasureDefinition
+                        name="Avg Technical Expertise"
+                        value="{chartModel>avgTechnicalExpertise}" />
+                      <vizData:MeasureDefinition
+                        name="Avg Leadership"
+                        value="{chartModel>avgLeadership}" />
+                    </vizData:measures>
+                  </vizData:FlattenedDataset>
+                </viz:dataset>
+                <viz:feeds>
+                  <vizFeeds:FeedItem
+                    uid="valueAxis"
+                    type="Measure"
+                    values="Avg Technical Expertise,Avg Leadership" />
+                  <vizFeeds:FeedItem
+                    uid="categoryAxis"
+                    type="Dimension"
+                    values="Level Range" />
+                </viz:feeds>
+              </viz:VizFrame>
+            </Panel>
+            <Panel headerText="Avg Performance Aggregate Score by Job Level Range" class="sapUiSmallMarginBegin">
+              <layoutData>
+                <FlexItemData growFactor="1" baseSize="0%" />
+              </layoutData>
+              <viz:VizFrame
+                id="aggregateChart"
+                vizType="column"
+                width="100%"
+                height="400px">
+                <viz:dataset>
+                  <vizData:FlattenedDataset
+                    data="{aggregateChartModel>/}">
+                    <vizData:dimensions>
+                      <vizData:DimensionDefinition
+                        name="Level Range"
+                        value="{aggregateChartModel>levelRange}" />
+                    </vizData:dimensions>
+                    <vizData:measures>
+                      <vizData:MeasureDefinition
+                        name="Avg Aggregate Score"
+                        value="{aggregateChartModel>avgAggregateScore}" />
+                    </vizData:measures>
+                  </vizData:FlattenedDataset>
+                </viz:dataset>
+                <viz:feeds>
+                  <vizFeeds:FeedItem
+                    uid="valueAxis"
+                    type="Measure"
+                    values="Avg Aggregate Score" />
+                  <vizFeeds:FeedItem
+                    uid="categoryAxis"
+                    type="Dimension"
+                    values="Level Range" />
+                </viz:feeds>
+              </viz:VizFrame>
+            </Panel>
+            </items>
           </HBox>
 
           <!-- Performance Forms Table -->

@@ -74,6 +74,129 @@ module.exports = cds.service.impl(async function () {
     return percentage + "%";
   });
 
+  // Level range mapping: L10-L19 → "L10s", L20-L29 → "L20s", etc.
+  function getLevelRange(jobLevel) {
+    if (!jobLevel) return null;
+    const num = parseInt(jobLevel.replace("L", ""), 10);
+    if (isNaN(num)) return null;
+    const decade = Math.floor(num / 10) * 10;
+    return "L" + decade + "s";
+  }
+
+  const LEVEL_RANGES = ["L10s", "L20s", "L30s", "L50s", "L60s"];
+
+  this.on("getRatingsByLevel", async (req) => {
+    const { wbsCodes, pmExperience } = req.data;
+    if (!wbsCodes) return JSON.stringify([]);
+
+    const codes = wbsCodes.split(",").map((s) => s.trim()).filter(Boolean);
+    if (codes.length === 0) return JSON.stringify([]);
+
+    const { PerformanceForms, Employees } = this.entities;
+
+    // Get all forms for the selected WBS codes with employee info
+    const forms = await SELECT.from(PerformanceForms)
+      .columns("employee_employeeID", "technicalExpertiseRating", "leadership")
+      .where({ wbsCode: { in: codes } });
+
+    if (forms.length === 0) return JSON.stringify([]);
+
+    // Get all employees to look up their jobLevel, optionally filtered by pmExperience
+    const empIds = [...new Set(forms.map((f) => f.employee_employeeID).filter(Boolean))];
+    const empQuery = SELECT.from(Employees)
+      .columns("employeeID", "jobLevel")
+      .where({ employeeID: { in: empIds } });
+
+    if (pmExperience) {
+      empQuery.and({ pmExperience: pmExperience });
+    }
+
+    const employees = await empQuery;
+
+    const empMap = {};
+    for (const emp of employees) {
+      empMap[emp.employeeID] = emp.jobLevel;
+    }
+
+    // Group ratings by level range
+    const rangeData = {};
+    for (const range of LEVEL_RANGES) {
+      rangeData[range] = { techSum: 0, leadSum: 0, count: 0 };
+    }
+
+    for (const form of forms) {
+      const jobLevel = empMap[form.employee_employeeID];
+      const range = getLevelRange(jobLevel);
+      if (range && rangeData[range]) {
+        rangeData[range].techSum += form.technicalExpertiseRating || 0;
+        rangeData[range].leadSum += form.leadership || 0;
+        rangeData[range].count++;
+      }
+    }
+
+    // Build result array
+    const result = LEVEL_RANGES.map((range) => {
+      const d = rangeData[range];
+      return {
+        levelRange: range,
+        avgTechnicalExpertise: d.count > 0 ? Math.round((d.techSum / d.count) * 10) / 10 : 0,
+        avgLeadership: d.count > 0 ? Math.round((d.leadSum / d.count) * 10) / 10 : 0
+      };
+    });
+
+    return JSON.stringify(result);
+  });
+
+  this.on("getAggregateScoreByLevel", async (req) => {
+    const { wbsCodes } = req.data;
+    if (!wbsCodes) return JSON.stringify([]);
+
+    const codes = wbsCodes.split(",").map((s) => s.trim()).filter(Boolean);
+    if (codes.length === 0) return JSON.stringify([]);
+
+    const { PerformanceForms, Employees } = this.entities;
+
+    const forms = await SELECT.from(PerformanceForms)
+      .columns("employee_employeeID", "performanceAggregateScore")
+      .where({ wbsCode: { in: codes } });
+
+    if (forms.length === 0) return JSON.stringify([]);
+
+    const empIds = [...new Set(forms.map((f) => f.employee_employeeID).filter(Boolean))];
+    const employees = await SELECT.from(Employees)
+      .columns("employeeID", "jobLevel")
+      .where({ employeeID: { in: empIds } });
+
+    const empMap = {};
+    for (const emp of employees) {
+      empMap[emp.employeeID] = emp.jobLevel;
+    }
+
+    const rangeData = {};
+    for (const range of LEVEL_RANGES) {
+      rangeData[range] = { sum: 0, count: 0 };
+    }
+
+    for (const form of forms) {
+      const jobLevel = empMap[form.employee_employeeID];
+      const range = getLevelRange(jobLevel);
+      if (range && rangeData[range]) {
+        rangeData[range].sum += form.performanceAggregateScore || 0;
+        rangeData[range].count++;
+      }
+    }
+
+    const result = LEVEL_RANGES.map((range) => {
+      const d = rangeData[range];
+      return {
+        levelRange: range,
+        avgAggregateScore: d.count > 0 ? Math.round((d.sum / d.count) * 10) / 10 : 0
+      };
+    });
+
+    return JSON.stringify(result);
+  });
+
   const CHECKIN_MAP = {
     1: "No check in",
     2: "Every month",

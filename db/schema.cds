@@ -6,6 +6,7 @@ entity Employees {
       business   : String(100);
       jobLevel   : String(5);
       targetPromotionYear : Integer;
+      pmExperience        : String(30);
       performanceForms : Composition of many PerformanceForms on performanceForms.employee = $self;
 }
 

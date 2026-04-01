@@ -14,4 +14,10 @@ service EmployeePerformanceService {
   // Returns the average check-in frequency (as mapped text) for the given WBS codes
   function getAverageCheckInFrequency(wbsCodes : String) returns String;
 
+  // Returns average ratings grouped by employee level range for the given WBS codes
+  function getRatingsByLevel(wbsCodes : String, pmExperience : String) returns String;
+
+  // Returns average performance aggregate score grouped by employee level range for the given WBS codes
+  function getAggregateScoreByLevel(wbsCodes : String) returns String;
+
 }
