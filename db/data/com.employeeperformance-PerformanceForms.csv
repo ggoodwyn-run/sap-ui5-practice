@@ -1,7 +1,7 @@
-performanceFormID,employee_employeeID,role,technicalExpertiseRating
-PF001,E001,Senior Developer,9
-PF002,E001,Tech Lead,8
-PF003,E002,Account Executive,7
-PF004,E003,Marketing Manager,8
-PF005,E004,Software Engineer,6
-PF006,E004,Solution Architect,9
+performanceFormID,employee_employeeID,teamLeader_employeeID,role,wbsCode,status,checkInFrequency,technicalExpertiseRating,leadership,performanceAggregateScore,onlFlag
+PF001,E001,E005,Senior Developer,ENG-001,Completed,3,5,5,8,1
+PF002,E001,E005,Tech Lead,ENG-002,Not Completed,2,4,3,6,0
+PF003,E002,E003,Account Executive,SAL-101,Completed,4,3,4,7,1
+PF004,E003,E005,Marketing Manager,MKT-201,Completed,5,5,5,9,1
+PF005,E004,E001,Software Engineer,ENG-003,Not Completed,1,2,2,4,0
+PF006,E004,E001,Solution Architect,ENG-004,Completed,3,5,4,8,1

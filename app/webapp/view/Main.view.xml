@@ -8,25 +8,20 @@
   displayBlock="true">
 
   <App id="mainApp">
-    <Page
-      id="mainPage"
-      showHeader="true">
+    <Page id="mainPage" showHeader="true">
 
-      <!-- Custom Header Bar with Employee Filter top-left -->
+      <!-- Header Bar with WBS Code multi-select filter in top-left -->
       <customHeader>
         <Bar>
           <contentLeft>
             <HBox alignItems="Center" class="sapUiSmallMarginBegin">
-              <Label text="Employee:" class="sapUiSmallMarginEnd" labelFor="employeeSelect" />
-              <Select
-                id="employeeSelect"
-                width="280px"
-                change=".onEmployeeSelected"
-                forceSelection="false">
-                <items>
-                  <core:Item key="" text="-- Select Employee --" />
-                </items>
-              </Select>
+              <Label text="WBS Code:" class="sapUiSmallMarginEnd" labelFor="wbsCodeFilter" />
+              <MultiComboBox
+                id="wbsCodeFilter"
+                width="320px"
+                placeholder="Select one or more WBS Codes..."
+                selectionFinish=".onWbsSelectionFinish">
+              </MultiComboBox>
             </HBox>
           </contentLeft>
           <contentMiddle>
@@ -37,40 +32,61 @@
 
       <content>
 
-        <!-- Employee Details + Performance Forms (visible after selection) -->
-        <VBox id="employeeDetailsBox" visible="false" class="sapUiMediumMargin">
+        <!-- Results area (visible when WBS codes are selected) -->
+        <VBox id="resultsBox" visible="false" class="sapUiMediumMargin">
 
-          <Panel headerText="Employee Details" expandable="false" class="sapUiSmallMarginBottom">
-            <f:SimpleForm
-              editable="false"
-              layout="ResponsiveGridLayout"
-              labelSpanL="3"
-              labelSpanM="4"
-              emptySpanL="3"
-              emptySpanM="2"
-              columnsL="2"
-              columnsM="2">
-              <f:content>
-                <Label text="Employee ID" />
-                <Text id="txtEmployeeID" text="{empModel>/employeeID}" />
-                <Label text="Name" />
-                <Text id="txtName" text="{empModel>/name}" />
-                <Label text="Business Unit" />
-                <Text id="txtBusiness" text="{empModel>/business}" />
-              </f:content>
-            </f:SimpleForm>
-          </Panel>
+          <!-- Metric Tiles -->
+          <HBox class="sapUiSmallMarginBottom" wrap="Wrap">
+            <GenericTile
+              id="pendingTile"
+              header="Percent of Assessments That Are Pending"
+              frameType="OneByOne"
+              state="Loaded"
+              class="sapUiSmallMarginEnd"
+              press="">
+              <TileContent>
+                <NumericContent
+                  id="pendingValue"
+                  value="--"
+                  valueColor="Critical"
+                  icon="sap-icon://pending" />
+              </TileContent>
+            </GenericTile>
+            <GenericTile
+              id="highRaterTile"
+              header="% of TLs Who Are Consistent High Raters"
+              frameType="OneByOne"
+              state="Loaded"
+              class="sapUiSmallMarginEnd"
+              press="">
+              <TileContent>
+                <NumericContent
+                  id="highRaterValue"
+                  value="--"
+                  valueColor="Neutral"
+                  icon="sap-icon://employee-approvals" />
+              </TileContent>
+            </GenericTile>
+            <GenericTile
+              id="checkInTile"
+              header="Average Check-In Frequency"
+              frameType="OneByOne"
+              state="Loaded"
+              press="">
+              <TileContent>
+                <Text id="checkInValue" text="--" class="sapUiSmallMarginTop" />
+              </TileContent>
+            </GenericTile>
+          </HBox>
 
+          <!-- Performance Forms Table -->
           <Panel headerText="Performance Forms">
             <Table
               id="performanceTable"
-              items="{
-                path: '/PerformanceForms',
-                filters: []
-              }"
-              noDataText="No performance forms found for this employee."
+              items="{path: '/PerformanceForms', filters: []}"
+              noDataText="No performance forms found for the selected WBS Code(s)."
               growing="true"
-              growingThreshold="10">
+              growingThreshold="20">
 
               <headerToolbar>
                 <Toolbar>
@@ -82,37 +98,53 @@
 
               <columns>
                 <Column><Text text="Form ID" /></Column>
+                <Column><Text text="Employee" /></Column>
+                <Column><Text text="Team Leader" /></Column>
                 <Column><Text text="Role" /></Column>
+                <Column><Text text="WBS Code" /></Column>
+                <Column><Text text="Status" /></Column>
                 <Column hAlign="Center"><Text text="Technical Expertise Rating" /></Column>
-                <Column hAlign="Center"><Text text="Rating Visual" /></Column>
+                <Column hAlign="Center"><Text text="Leadership" /></Column>
+                <Column><Text text="Check-In Frequency" /></Column>
               </columns>
 
               <items>
                 <ColumnListItem>
                   <cells>
                     <ObjectIdentifier title="{performanceFormID}" />
+                    <Text text="{employee/name}" />
+                    <Text text="{teamLeader/name}" />
                     <Text text="{role}" />
+                    <ObjectStatus text="{wbsCode}" state="Information" />
+                    <ObjectStatus text="{status}"
+                      state="{= ${status} === 'Completed' ? 'Success' : 'Warning'}" />
                     <ObjectNumber
                       number="{technicalExpertiseRating}"
-                      unit="/ 10"
+                      unit="/ 5"
                       state="{
                         path: 'technicalExpertiseRating',
                         formatter: '.formatRatingState'
                       }" />
-                    <RatingIndicator
-                      maxValue="10"
-                      value="{technicalExpertiseRating}"
-                      enabled="false" />
+                    <ObjectNumber
+                      number="{leadership}"
+                      unit="/ 5"
+                      state="{
+                        path: 'leadership',
+                        formatter: '.formatRatingState'
+                      }" />
+                    <Text text="{
+                      path: 'checkInFrequency',
+                      formatter: '.formatCheckInFrequency'
+                    }" />
                   </cells>
                 </ColumnListItem>
               </items>
 
             </Table>
           </Panel>
-
         </VBox>
 
-        <!-- Empty state shown until an employee is selected -->
+        <!-- Empty state shown until a WBS code is selected -->
         <VBox
           id="emptyStateBox"
           visible="true"
@@ -120,13 +152,13 @@
           alignItems="Center"
           class="sapUiLargeMarginTop">
           <core:Icon
-            src="sap-icon://person-placeholder"
+            src="sap-icon://filter"
             size="4rem"
             color="Default"
             class="sapUiSmallMarginBottom" />
-          <Title text="No Employee Selected" level="H3" class="sapUiSmallMarginBottom" />
+          <Title text="No WBS Code Selected" level="H3" class="sapUiSmallMarginBottom" />
           <Text
-            text="Select an employee from the filter in the top-left to view their performance data."
+            text="Select one or more WBS codes from the filter above to view matching performance forms."
             wrapping="true"
             textAlign="Center" />
         </VBox>

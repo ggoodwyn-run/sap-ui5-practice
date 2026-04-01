@@ -1,118 +1,240 @@
 sap.ui.define([
   "sap/ui/core/mvc/Controller",
-  "sap/ui/model/json/JSONModel",
   "sap/ui/model/Filter",
   "sap/ui/model/FilterOperator",
   "sap/m/MessageToast"
-], function (Controller, JSONModel, Filter, FilterOperator, MessageToast) {
+], function (Controller, Filter, FilterOperator, MessageToast) {
   "use strict";
 
   return Controller.extend("com.employeeperformance.app.controller.Main", {
 
     onInit: function () {
-      // Employee detail model (local JSON)
-      var oEmpModel = new JSONModel({
-        employeeID: "",
-        name: "",
-        business: ""
-      });
-      this.getView().setModel(oEmpModel, "empModel");
+      this._loadWbsCodes();
 
-      // Load employees into the Select control
-      this._loadEmployees();
+      // Attach a single persistent dataReceived listener for the form count
+      var oView = this.getView();
+      oView.addEventDelegate({
+        onAfterRendering: function () {
+          var oTable = oView.byId("performanceTable");
+          if (oTable && !this._dataReceivedAttached) {
+            var oBinding = oTable.getBinding("items");
+            if (oBinding) {
+              oBinding.attachDataReceived(this._onDataReceived, this);
+              this._dataReceivedAttached = true;
+            }
+          }
+        }.bind(this)
+      });
     },
 
-    _loadEmployees: function () {
+    _onDataReceived: function () {
+      var oView = this.getView();
+      var oTable = oView.byId("performanceTable");
+      var oBinding = oTable.getBinding("items");
+      if (oBinding) {
+        var iCount = oBinding.getLength();
+        oView.byId("formCount").setText(iCount + " form(s)");
+      }
+    },
+
+    /**
+     * Fetch all PerformanceForms, extract unique wbsCode values
+     * and populate the MultiComboBox.
+     */
+    _loadWbsCodes: function () {
       var oModel = this.getView().getModel();
-      var oSelect = this.byId("employeeSelect");
+      var oComboBox = this.byId("wbsCodeFilter");
 
-      oModel.bindList("/Employees").requestContexts(0, 100).then(function (aContexts) {
-        // Remove existing dynamic items (keep the placeholder at index 0)
-        var aItems = oSelect.getItems();
-        // Remove all items except the placeholder
-        for (var i = aItems.length - 1; i >= 1; i--) {
-          oSelect.removeItem(aItems[i]);
-        }
+      oModel.bindList("/PerformanceForms").requestContexts(0, 500).then(function (aContexts) {
 
-        aContexts.forEach(function (oContext) {
-          var oData = oContext.getObject();
-          var oItem = new sap.ui.core.Item({
-            key: oData.employeeID,
-            text: oData.name + " (" + oData.employeeID + ") — " + oData.business
-          });
-          oSelect.addItem(oItem);
+        // Collect unique WBS codes
+        var oSeen = {};
+        var aUniqueCodes = [];
+        aContexts.forEach(function (oCtx) {
+          var sCode = oCtx.getObject().wbsCode;
+          if (sCode && !oSeen[sCode]) {
+            oSeen[sCode] = true;
+            aUniqueCodes.push(sCode);
+          }
         });
+
+        aUniqueCodes.sort();
+
+        // Populate MultiComboBox items
+        aUniqueCodes.forEach(function (sCode) {
+          var oItem = new sap.ui.core.Item({
+            key: sCode,
+            text: sCode
+          });
+          oComboBox.addItem(oItem);
+        });
+
       }).catch(function (oError) {
-        MessageToast.show("Failed to load employees: " + oError.message);
+        MessageToast.show("Failed to load WBS codes: " + oError.message);
       });
     },
 
-    onEmployeeSelected: function (oEvent) {
-      var oSelectedItem = oEvent.getParameter("selectedItem");
-      var sEmployeeID = oSelectedItem ? oSelectedItem.getKey() : "";
+    /**
+     * Fires when the user closes the MultiComboBox dropdown (selection finished).
+     * Always explicitly applies the current selection as a filter.
+     */
+    onWbsSelectionFinish: function () {
+      var oComboBox = this.byId("wbsCodeFilter");
+      var aSelectedKeys = oComboBox.getSelectedKeys();
 
-      if (!sEmployeeID) {
-        this._showEmptyState();
+      var oView = this.getView();
+      var oTable = oView.byId("performanceTable");
+      var oBinding = oTable.getBinding("items");
+
+      if (!oBinding) {
         return;
       }
 
-      this._showEmployeeData(sEmployeeID);
+      if (!aSelectedKeys || aSelectedKeys.length === 0) {
+        // Clear filter and hide results
+        oBinding.filter([]);
+        oView.byId("formCount").setText("");
+        oView.byId("pendingValue").setValue("--");
+        oView.byId("highRaterValue").setValue("--");
+        oView.byId("checkInValue").setText("--");
+        oView.byId("resultsBox").setVisible(false);
+        oView.byId("emptyStateBox").setVisible(true);
+        return;
+      }
+
+      // Build one EQ filter per selected WBS code, combined with OR
+      var aFilters = aSelectedKeys.map(function (sKey) {
+        return new Filter("wbsCode", FilterOperator.EQ, sKey);
+      });
+
+      var oCombinedFilter = aFilters.length === 1
+        ? aFilters[0]
+        : new Filter({ filters: aFilters, and: false });
+
+      oBinding.filter([oCombinedFilter]);
+
+      // Show results area
+      oView.byId("resultsBox").setVisible(true);
+      oView.byId("emptyStateBox").setVisible(false);
+
+      // Call function imports to get metric values
+      this._loadPendingPercentage(aSelectedKeys);
+      this._loadHighRaterPercentage(aSelectedKeys);
+      this._loadAverageCheckInFrequency(aSelectedKeys);
     },
 
-    _showEmptyState: function () {
-      this.byId("employeeDetailsBox").setVisible(false);
-      this.byId("emptyStateBox").setVisible(true);
-    },
-
-    _showEmployeeData: function (sEmployeeID) {
+    /**
+     * Calls the getPendingPercentage function import on the CAP service
+     * and updates the metric tile.
+     */
+    _loadPendingPercentage: function (aWbsCodes) {
       var oView = this.getView();
+      var sWbsCodes = aWbsCodes.join(",");
+
       var oModel = oView.getModel();
+      var oContext = oModel.bindContext(
+        "/getPendingPercentage(wbsCodes='" + encodeURIComponent(sWbsCodes) + "')"
+      );
 
-      // Load employee details
-      oModel.bindContext("/Employees('" + sEmployeeID + "')").requestObject().then(function (oEmployee) {
-        oView.getModel("empModel").setData({
-          employeeID: oEmployee.employeeID,
-          name: oEmployee.name,
-          business: oEmployee.business
-        });
+      oContext.requestObject().then(function (oResult) {
+        var sValue = oResult.value || "0%";
+        // Strip the % sign for the NumericContent value
+        var sNumeric = sValue.replace("%", "");
+        var oNumericContent = oView.byId("pendingValue");
+        oNumericContent.setValue(sNumeric);
+        oNumericContent.setScale("%");
 
-        // Filter performance forms table
-        var oTable = oView.byId("performanceTable");
-        var oBinding = oTable.getBinding("items");
-
-        if (!oBinding) {
-          // Re-bind with filter
-          oTable.bindItems({
-            path: "/PerformanceForms",
-            filters: [new Filter("employee_employeeID", FilterOperator.EQ, sEmployeeID)],
-            template: oTable.getBindingInfo("items") ? oTable.getBindingInfo("items").template : undefined
-          });
+        // Set color based on percentage
+        var iVal = parseInt(sNumeric, 10);
+        if (iVal >= 50) {
+          oNumericContent.setValueColor("Error");
+        } else if (iVal > 0) {
+          oNumericContent.setValueColor("Critical");
         } else {
-          oBinding.filter([new Filter("employee_employeeID", FilterOperator.EQ, sEmployeeID)]);
+          oNumericContent.setValueColor("Good");
         }
 
-        // Show employee details
-        oView.byId("employeeDetailsBox").setVisible(true);
-        oView.byId("emptyStateBox").setVisible(false);
-
-        // Update form count after binding
-        oBinding = oTable.getBinding("items");
-        if (oBinding) {
-          oBinding.attachEventOnce("dataReceived", function () {
-            var iCount = oBinding.getLength();
-            oView.byId("formCount").setText(iCount + " form(s)");
-          });
-        }
-
-      }.bind(this)).catch(function (oError) {
-        MessageToast.show("Failed to load employee data: " + oError.message);
+      }).catch(function (oError) {
+        MessageToast.show("Failed to load pending percentage: " + oError.message);
+        oView.byId("pendingValue").setValue("--");
       });
     },
 
+    /**
+     * Calls the getHighRaterPercentage function import on the CAP service
+     * and updates the high rater metric tile.
+     */
+    _loadHighRaterPercentage: function (aWbsCodes) {
+      var oView = this.getView();
+      var sWbsCodes = aWbsCodes.join(",");
+
+      var oModel = oView.getModel();
+      var oContext = oModel.bindContext(
+        "/getHighRaterPercentage(wbsCodes='" + encodeURIComponent(sWbsCodes) + "')"
+      );
+
+      oContext.requestObject().then(function (oResult) {
+        var sValue = oResult.value || "0%";
+        var sNumeric = sValue.replace("%", "");
+        var oNumericContent = oView.byId("highRaterValue");
+        oNumericContent.setValue(sNumeric);
+        oNumericContent.setScale("%");
+
+        var iVal = parseInt(sNumeric, 10);
+        if (iVal >= 50) {
+          oNumericContent.setValueColor("Error");
+        } else if (iVal > 0) {
+          oNumericContent.setValueColor("Critical");
+        } else {
+          oNumericContent.setValueColor("Good");
+        }
+
+      }).catch(function (oError) {
+        MessageToast.show("Failed to load high rater percentage: " + oError.message);
+        oView.byId("highRaterValue").setValue("--");
+      });
+    },
+
+    /**
+     * Calls the getAverageCheckInFrequency function import on the CAP service
+     * and updates the check-in frequency metric tile.
+     */
+    _loadAverageCheckInFrequency: function (aWbsCodes) {
+      var oView = this.getView();
+      var sWbsCodes = aWbsCodes.join(",");
+
+      var oModel = oView.getModel();
+      var oContext = oModel.bindContext(
+        "/getAverageCheckInFrequency(wbsCodes='" + encodeURIComponent(sWbsCodes) + "')"
+      );
+
+      oContext.requestObject().then(function (oResult) {
+        var sValue = oResult.value || "No check in";
+        oView.byId("checkInValue").setText(sValue);
+      }).catch(function (oError) {
+        MessageToast.show("Failed to load check-in frequency: " + oError.message);
+        oView.byId("checkInValue").setText("--");
+      });
+    },
+
+    /**
+     * Formats the checkInFrequency numeric value to its text label.
+     */
+    formatCheckInFrequency: function (iValue) {
+      var oMap = {
+        1: "No check in",
+        2: "Every month",
+        3: "Every two weeks",
+        4: "Every week",
+        5: "Every day"
+      };
+      return oMap[iValue] || "";
+    },
+
     formatRatingState: function (iRating) {
-      if (iRating >= 8) {
+      if (iRating >= 4) {
         return "Success";
-      } else if (iRating >= 5) {
+      } else if (iRating >= 3) {
         return "Warning";
       } else {
         return "Error";
