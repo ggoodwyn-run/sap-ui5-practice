@@ -389,6 +389,115 @@ sap.ui.define([
       return oMap[iValue] || "";
     },
 
+    /**
+     * Exports all visible data to an Excel file with two tabs:
+     * 1. "Aggregations" — filter selections, metric tiles, chart data
+     * 2. "Performance Forms" — the actual table data
+     */
+    onExportData: function () {
+      if (typeof XLSX === "undefined") {
+        MessageToast.show("XLSX library not loaded.");
+        return;
+      }
+
+      var oView = this.getView();
+      var oComboBox = this.byId("wbsCodeFilter");
+      var aSelectedKeys = oComboBox.getSelectedKeys();
+
+      if (!aSelectedKeys || aSelectedKeys.length === 0) {
+        MessageToast.show("Please select WBS code(s) first.");
+        return;
+      }
+
+      var wb = XLSX.utils.book_new();
+
+      // --- Tab 1: Aggregations ---
+      var aggRows = [];
+
+      // Filter info
+      aggRows.push(["Filter Selection"]);
+      aggRows.push(["WBS Code(s)", aSelectedKeys.join(", ")]);
+      var sPmExp = this.byId("pmExperienceFilter").getSelectedKey();
+      aggRows.push(["PM Experience Filter", sPmExp]);
+      aggRows.push([]);
+
+      // Metric tiles
+      aggRows.push(["Metric Tiles"]);
+      var sPending = oView.byId("pendingValue").getValue();
+      var sPendingScale = oView.byId("pendingValue").getScale() || "";
+      aggRows.push(["Percent of Assessments Pending", sPending + sPendingScale]);
+
+      var sHighRater = oView.byId("highRaterValue").getValue();
+      var sHighRaterScale = oView.byId("highRaterValue").getScale() || "";
+      aggRows.push(["% of TLs Who Are Consistent High Raters", sHighRater + sHighRaterScale]);
+
+      var sCheckIn = oView.byId("checkInValue").getText();
+      aggRows.push(["Average Check-In Frequency", sCheckIn]);
+      aggRows.push([]);
+
+      // Ratings by Level chart data
+      var aChartData = oView.getModel("chartModel").getData() || [];
+      aggRows.push(["Average Ratings by Job Level Range (PM Experience: " + sPmExp + ")"]);
+      aggRows.push(["Level Range", "Avg Technical Expertise", "Avg Leadership"]);
+      aChartData.forEach(function (row) {
+        aggRows.push([row.levelRange, row.avgTechnicalExpertise, row.avgLeadership]);
+      });
+      aggRows.push([]);
+
+      // Aggregate Score by Level chart data
+      var aAggData = oView.getModel("aggregateChartModel").getData() || [];
+      aggRows.push(["Avg Performance Aggregate Score by Job Level Range"]);
+      aggRows.push(["Level Range", "Avg Aggregate Score"]);
+      aAggData.forEach(function (row) {
+        aggRows.push([row.levelRange, row.avgAggregateScore]);
+      });
+
+      var wsAgg = XLSX.utils.aoa_to_sheet(aggRows);
+      // Set column widths
+      wsAgg["!cols"] = [{ wch: 45 }, { wch: 25 }, { wch: 20 }];
+      XLSX.utils.book_append_sheet(wb, wsAgg, "Aggregations");
+
+      // --- Tab 2: Performance Forms ---
+      var oTable = oView.byId("performanceTable");
+      var oBinding = oTable.getBinding("items");
+      var aContexts = oBinding ? oBinding.getCurrentContexts() : [];
+
+      var formRows = [];
+      formRows.push(["Filter: WBS Code(s) = " + aSelectedKeys.join(", ")]);
+      formRows.push([]);
+      formRows.push([
+        "Form ID", "Employee", "Team Leader", "Role",
+        "WBS Code", "Status", "Technical Expertise Rating",
+        "Leadership", "Check-In Frequency"
+      ]);
+
+      aContexts.forEach(function (oCtx) {
+        var d = oCtx.getObject();
+        formRows.push([
+          d.performanceFormID || "",
+          (d.employee && d.employee.name) || "",
+          (d.teamLeader && d.teamLeader.name) || "",
+          d.role || "",
+          d.wbsCode || "",
+          d.status || "",
+          d.technicalExpertiseRating || "",
+          d.leadership || "",
+          d.checkInFrequency || ""
+        ]);
+      });
+
+      var wsForms = XLSX.utils.aoa_to_sheet(formRows);
+      wsForms["!cols"] = [
+        { wch: 12 }, { wch: 20 }, { wch: 20 }, { wch: 25 },
+        { wch: 12 }, { wch: 15 }, { wch: 25 }, { wch: 12 }, { wch: 20 }
+      ];
+      XLSX.utils.book_append_sheet(wb, wsForms, "Performance Forms");
+
+      // Generate and download
+      XLSX.writeFile(wb, "performance-report.xlsx");
+      MessageToast.show("Excel file downloaded!");
+    },
+
     formatRatingState: function (iRating) {
       if (iRating >= 4) {
         return "Success";

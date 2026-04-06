@@ -4,7 +4,10 @@
   "description": "CAP project for Employee and Performance Form management",
   "dependencies": {
     "@sap/cds": "^8",
-    "express": "^4"
+    "express": "^4",
+    "html2canvas": "^1.4.1",
+    "jspdf": "^4.2.1",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@cap-js/sqlite": "^1"

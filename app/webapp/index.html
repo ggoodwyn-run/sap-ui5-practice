@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Employee Performance</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script
       id="sap-ui-bootstrap"
       src="https://ui5.sap.com/resources/sap-ui-core.js"
@@ -14,6 +15,104 @@
       data-sap-ui-resourceroots='{"com.employeeperformance.app": "./"}'
       data-sap-ui-oninit="module:sap/ui/core/ComponentSupport"
     ></script>
+    <style>
+      @media print {
+        @page {
+          size: landscape;
+          margin: 8mm;
+        }
+
+        /* Scale content to fit print page width */
+        html {
+          width: 100% !important;
+          overflow: visible !important;
+        }
+
+        body, .sapUiBody {
+          width: 100% !important;
+          min-width: 100% !important;
+          overflow: visible !important;
+          height: auto !important;
+          position: static !important;
+          transform-origin: top left;
+          transform: scale(0.80);
+        }
+
+        /* SAP UI5 scroll containers - only fix overflow and height */
+        .sapMPage,
+        .sapMPageEnableScrolling,
+        .sapMShell,
+        .sapMShellContent,
+        .sapUiComponentContainer,
+        .sapMApp,
+        .sapMPage > section {
+          overflow: visible !important;
+          height: auto !important;
+          max-height: none !important;
+          position: static !important;
+          width: 100% !important;
+        }
+
+        /* Keep flex layouts working - stack charts vertically in print */
+        .sapMFlexBox, .sapMHBox, .sapMVBox {
+          overflow: visible !important;
+        }
+
+        /* Force the charts HBox to stack vertically so both charts get full width */
+        .sapMHBox {
+          flex-direction: column !important;
+          -webkit-flex-direction: column !important;
+        }
+
+        .sapMHBox > .sapMFlexItem {
+          width: 100% !important;
+          max-width: 100% !important;
+          flex-basis: auto !important;
+          margin-bottom: 16px !important;
+        }
+
+        /* Panels should keep their width */
+        .sapMPanel {
+          overflow: visible !important;
+          height: auto !important;
+        }
+
+        /* VizFrame charts - preserve size */
+        .sapVizFrame {
+          min-height: 350px !important;
+        }
+        .sapVizFrame svg {
+          overflow: visible !important;
+        }
+
+        /* Hide the Export PDF button */
+        [id*="exportPdfBtn"] {
+          display: none !important;
+        }
+
+        /* Ensure table shows all rows */
+        .sapMListTbl, .sapMList, .sapMListItems {
+          overflow: visible !important;
+          height: auto !important;
+          max-height: none !important;
+        }
+
+        /* Growing trigger - hide "More" button */
+        .sapMGrowingList .sapMGrowingListTrigger {
+          display: none !important;
+        }
+
+        /* Bars should not be fixed */
+        .sapMBar, .sapMPageHeader {
+          position: static !important;
+        }
+
+        /* GenericTile - preserve dimensions */
+        .sapMGT {
+          overflow: visible !important;
+        }
+      }
+    </style>
   </head>
   <body class="sapUiBody" id="content">
     <div

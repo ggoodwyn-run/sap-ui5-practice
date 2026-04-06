@@ -30,6 +30,14 @@
           <contentMiddle>
             <Title text="Employee Performance Review" level="H4" />
           </contentMiddle>
+          <contentRight>
+            <Button
+              id="exportDataBtn"
+              text="Export Data"
+              icon="sap-icon://excel-attachment"
+              type="Emphasized"
+              press=".onExportData" />
+          </contentRight>
         </Bar>
       </customHeader>
 
